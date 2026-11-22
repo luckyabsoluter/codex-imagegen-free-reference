@@ -1785,17 +1785,18 @@ class ImageApiTransport:
                     item = Redaction.to_plain_data(event)
                     last_item = item
                     self.logger.write_image_api_log_event(log_handle, "image_api.response_event", item)
-                    if config.save_partials and isinstance(item, dict):
-                        partial_b64 = item.get("partial_image_b64")
-                        if not partial_b64:
-                            partial_b64 = item.get("b64_json") if "partial" in str(item.get("type", "")) else None
-                        if Redaction.looks_like_image_base64(partial_b64):
-                            partial_count += 1
-                            Output.write_partial_image(
-                                {"partial_image_b64": partial_b64}, run.output_path, partial_count,
-                                logger=self.logger, verbose=config.verbose, config=config,
-                            )
-                            continue
+                    if isinstance(item, dict) and (
+                        "partial_image_b64" in item or "partial" in str(item.get("type", ""))
+                    ):
+                        if config.save_partials:
+                            partial_b64 = item.get("partial_image_b64") or item.get("b64_json")
+                            if Redaction.looks_like_image_base64(partial_b64):
+                                partial_count += 1
+                                Output.write_partial_image(
+                                    {**item, "partial_image_b64": partial_b64}, run.output_path, partial_count,
+                                    logger=self.logger, verbose=config.verbose, config=config,
+                                )
+                        continue
                     image_b64 = Redaction.scan_final_image_base64(item)
                     if image_b64:
                         return base64.b64decode(image_b64)
@@ -1810,57 +1811,30 @@ class ImageApiTransport:
             )
         )
 
+    @staticmethod
+    def json_stream_events(lines: Any) -> Any:
+        for raw in lines:
+            line = raw.decode("utf-8", "ignore") if isinstance(raw, bytes) else raw
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if not data or data == "[DONE]":
+                continue
+            try:
+                yield json.loads(data)
+            except json.JSONDecodeError:
+                continue
+
     def stream_json_response(
         self,
         response: Any,
         run: RunContext,
         config: RequestConfig,
     ) -> bytes:
-        partial_count = 0
-        last_item: Any = None
-        run.log_path.parent.mkdir(parents=True, exist_ok=True)
-        log_handle = run.log_path.open("a", encoding="utf-8")
-        self.logger.set_active_handle(log_handle)
         try:
-            for raw in response:
-                line = raw.decode("utf-8", "ignore").rstrip("\n")
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if not data or data == "[DONE]":
-                    continue
-                try:
-                    item = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                last_item = item
-                self.logger.write_image_api_log_event(log_handle, "image_api.response_event", item)
-                if config.save_partials:
-                    partial_b64 = item.get("partial_image_b64") if isinstance(item, dict) else None
-                    if not partial_b64 and isinstance(item, dict):
-                        partial_b64 = item.get("b64_json") if "partial" in str(item.get("type", "")) else None
-                    if Redaction.looks_like_image_base64(partial_b64):
-                        partial_count += 1
-                        Output.write_partial_image(
-                            {"partial_image_b64": partial_b64}, run.output_path, partial_count,
-                            logger=self.logger, verbose=config.verbose, config=config,
-                        )
-                        continue
-                image_b64 = Redaction.scan_final_image_base64(item)
-                if image_b64:
-                    return base64.b64decode(image_b64)
+            return self.stream_response(self.json_stream_events(response), run, config)
         finally:
-            self.logger.set_active_handle(None)
-            log_handle.close()
             response.close()
-        self.logger.die(
-            Redaction.format_stream_failure(
-                "No generated image was found in the streamed Codex Image API response.",
-                log_path=run.log_path,
-                last_item=last_item,
-                show_response_details=config.show_response_details,
-            )
-        )
 
     def run(self, config: RequestConfig, prompt: str, run: RunContext) -> bytes:
         if config.uses_image_edit_endpoint:
@@ -1896,6 +1870,8 @@ class ImageApiTransport:
             with client.images.with_streaming_response.generate(**options, timeout=run.timeout_seconds) as response:
                 content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
                 if content_type == "text/event-stream":
+                    if not options.get("stream"):
+                        return self.stream_response(self.json_stream_events(response.iter_lines()), run, config)
                     return self.stream_response(response.parse(), run, config)
                 try:
                     data = response.json()

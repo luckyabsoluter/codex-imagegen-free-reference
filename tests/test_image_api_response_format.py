@@ -113,9 +113,21 @@ class ImageApiResponseFormatTests(unittest.TestCase):
         self.assertEqual(self.execute(body, "text/event-stream; charset=utf-8"), 0)
         self.assertEqual(self.final.read_bytes(), self.image)
         self.assertEqual(self.copy.read_bytes(), self.image)
-        self.assertEqual(image_gen.Output.partial_output_path(self.final, 1).read_bytes(), base64.b64decode(partial))
+        self.assertEqual(image_gen.Output.partial_output_path(self.final, 0).read_bytes(), base64.b64decode(partial))
         self.assertNotIn(partial, self.log())
         self.assertNotIn(self.encoded, self.log())
+    
+    def test_unrequested_sse_previews_are_not_saved_as_final_images(self) -> None:
+        partial = base64.b64encode(b"partial-image" * 1000).decode()
+        events = [
+            {"type": "image_generation.partial_image", "partial_image_index": 0, "b64_json": partial},
+            {"type": "image_generation.completed", "b64_json": self.encoded},
+        ]
+        body = "".join("data: " + json.dumps(event) + "\n\n" for event in events).encode()
+        self.assertEqual(self.execute(body, "text/event-stream", partials=False), 0)
+        self.assertEqual(self.final.read_bytes(), self.image)
+        self.assertEqual(self.copy.read_bytes(), self.image)
+        self.assertEqual(list(self.root.glob("*-partial-*")), [])
     
     def test_json_error_details_are_preserved_without_creating_images(self) -> None:
         body = json.dumps({"error": {"message": "Unsupported model", "code": "invalid_value"}}).encode()
