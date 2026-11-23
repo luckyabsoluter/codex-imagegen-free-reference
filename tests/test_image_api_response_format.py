@@ -33,7 +33,7 @@ class ImageApiResponseFormatTests(unittest.TestCase):
         self.response = None
         self.request = None
     
-    def execute(self, body: bytes, content_type: str, *, status: int = 200, partials: bool = True, model: bool = True) -> int:
+    def execute(self, body: bytes, content_type: str, *, status: int = 200, partials: bool = True, model: bool = True, hide_details: bool = False) -> int:
         def respond(request: httpx.Request) -> httpx.Response:
             self.request = json.loads(request.content)
             self.response = httpx.Response(status, headers={"Content-Type": content_type}, content=body)
@@ -44,6 +44,8 @@ class ImageApiResponseFormatTests(unittest.TestCase):
             argv += ["--image-model", "gpt-image-2"]
         if partials:
             argv += ["--partial-images", "3"]
+        if hide_details:
+            argv += ["--hide-response-details"]
         cli = image_gen.Cli()
         config = cli.parse_config(argv)
         client = OpenAI(api_key="offline-test-token", http_client=httpx.Client(transport=httpx.MockTransport(respond)))
@@ -156,6 +158,15 @@ class ImageApiResponseFormatTests(unittest.TestCase):
             self.execute(body, "application/json", status=400)
         self.assertIn("Unsupported model", self.log())
         self.assertFalse(self.final.exists())
+    
+    def test_hidden_http_error_keeps_details_in_log(self) -> None:
+        body = json.dumps({"error": {"message": "private response detail"}}).encode()
+        with self.assertRaises(SystemExit):
+            self.execute(body, "application/json", status=403, hide_details=True)
+        self.assertNotIn("403", self.stderr.getvalue())
+        self.assertNotIn("private response detail", self.stderr.getvalue())
+        self.assertIn("403", self.log())
+        self.assertIn("private response detail", self.log())
 
 
 if __name__ == "__main__":

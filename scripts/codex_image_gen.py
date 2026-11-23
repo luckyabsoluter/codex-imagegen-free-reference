@@ -1268,7 +1268,7 @@ class ResponsesTransport:
             self.logger.write_responses_failure_log(run.log_path, "response.request_failed", details)
             self.logger.die(
                 Redaction.format_stream_failure(
-                    f"Codex Responses request failed with HTTP {exc.code}: {body[:2000]}",
+                    (f"Codex Responses request failed with HTTP {exc.code}: {body[:2000]}" if config.show_response_details else "Codex Responses request failed."),
                     log_path=run.log_path,
                     last_item=details,
                     show_response_details=config.show_response_details,
@@ -1279,7 +1279,7 @@ class ResponsesTransport:
             self.logger.write_responses_failure_log(run.log_path, "response.request_failed", details)
             self.logger.die(
                 Redaction.format_stream_failure(
-                    f"Codex Responses request failed: {exc}",
+                    (f"Codex Responses request failed: {exc}" if config.show_response_details else "Codex Responses request failed."),
                     log_path=run.log_path,
                     last_item=details,
                     show_response_details=config.show_response_details,
@@ -1415,7 +1415,7 @@ class ResponsesTransport:
                 self.logger.write_responses_failure_log(run.log_path, "response.request_failed", details)
             self.logger.die(
                 Redaction.format_stream_failure(
-                    f"Codex Responses SDK request failed: {exc}",
+                    (f"Codex Responses SDK request failed: {exc}" if config.show_response_details else "Codex Responses SDK request failed."),
                     log_path=run.log_path,
                     last_item=details,
                     show_response_details=config.show_response_details,
@@ -1473,7 +1473,7 @@ class ResponsesTransport:
                 log_handle = None
             self.logger.die(
                 Redaction.format_stream_failure(
-                    f"Codex Responses SDK stream failed: {exc}",
+                    (f"Codex Responses SDK stream failed: {exc}" if config.show_response_details else "Codex Responses SDK stream failed."),
                     log_path=run.log_path,
                     last_item=last_item or details,
                     output_item_done=last_output_item_done,
@@ -1668,7 +1668,7 @@ class LowMemoryResponsesTransport:
                 self.logger.write_responses_log_event(log_handle, f"response.{stage}_failed", details)
                 self.logger.die(
                     Redaction.format_stream_failure(
-                        f"Codex Responses {stage} failed: {exc}",
+                        (f"Codex Responses {stage} failed: {exc}" if config.show_response_details else f"Codex Responses {stage} failed."),
                         log_path=run.log_path,
                         last_item=last_item or details,
                         output_item_done=last_output_item_done,
@@ -1724,8 +1724,8 @@ class ImageApiTransport:
                 )
                 self.logger.die(
                     Redaction.format_stream_failure(
-                        f"Codex Image API edit request failed with HTTP {response.status_code}: "
-                        f"{response.text[:2000]}",
+                        (f"Codex Image API edit request failed with HTTP {response.status_code}: "
+                        f"{response.text[:2000]}" if config.show_response_details else "Codex Image API edit request failed."),
                         log_path=run.log_path,
                         last_item=failure,
                         show_response_details=config.show_response_details,
@@ -1742,7 +1742,7 @@ class ImageApiTransport:
                 )
                 self.logger.die(
                     Redaction.format_stream_failure(
-                        f"Codex Image API edit response was not valid JSON: {exc}",
+                        (f"Codex Image API edit response was not valid JSON: {exc}" if config.show_response_details else "Codex Image API edit response was not valid JSON."),
                         log_path=run.log_path,
                         last_item=failure,
                         show_response_details=config.show_response_details,
@@ -1756,7 +1756,7 @@ class ImageApiTransport:
             )
             self.logger.die(
                 Redaction.format_stream_failure(
-                    f"Codex Image API edit request failed: {exc}",
+                    (f"Codex Image API edit request failed: {exc}" if config.show_response_details else "Codex Image API edit request failed."),
                     log_path=run.log_path,
                     last_item=failure,
                     show_response_details=config.show_response_details,
@@ -1907,7 +1907,7 @@ class ImageApiTransport:
             )
             self.logger.die(
                 Redaction.format_stream_failure(
-                    f"Codex Image API request failed: {exc}",
+                    (f"Codex Image API request failed: {exc}" if config.show_response_details else "Codex Image API request failed."),
                     log_path=run.log_path,
                     last_item=failure,
                     show_response_details=config.show_response_details,
@@ -2014,7 +2014,7 @@ class Cli:
         parser.add_argument(
             "--hide-response-details",
             action="store_true",
-            help="Omit last response event details from error messages; redacted logs are still written.",
+            help="Omit response and exception details from error messages; redacted logs are still written.",
         )
         parser.add_argument("--verbose", action="store_true", help="Print debug details.")
         parser.add_argument("--dry-run", action="store_true")
