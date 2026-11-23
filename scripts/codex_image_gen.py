@@ -823,8 +823,6 @@ class Validation:
         Validation.validate_choice(config.output_format, ALLOWED_OUTPUT_FORMATS, "--output-format", logger)
         Validation.validate_choice(config.quality, ALLOWED_QUALITIES, "--quality", logger)
         Validation.validate_choice(config.transport, ALLOWED_TRANSPORTS, "--transport", logger)
-        if config.low_memory and not config.uses_responses_transport:
-            logger.die("--low-memory is only supported with --transport responses or responses-raw.")
         Validation.validate_timezone(config.timezone, logger)
         image_model = config.effective_image_model if config.transport == "image-api" else config.image_model
         Validation.validate_size(config.size, image_model, logger)
@@ -1692,6 +1690,89 @@ class ImageApiTransport:
     def __init__(self, logger: Logging) -> None:
         self.logger = logger
 
+    def run_low_memory(self, config: RequestConfig, prompt: str, run: RunContext) -> None:
+        edit = config.uses_image_edit_endpoint
+        payload = (
+            Payloads.build_image_api_edit_payload(config, prompt, self.logger)
+            if edit else Payloads.build_image_api_options(config, prompt)
+        )
+        if edit and payload.get("stream"):
+            self.logger.die("--partial-images with --transport image-api edit is not supported; use --transport responses.")
+        endpoint = CODEX_IMAGE_EDITS_URL if edit else CODEX_IMAGE_GENERATIONS_URL
+        self.logger.configure(run.log_path, "image-jsonl")
+        self.logger.write_image_api_start_log(run.log_path, self.logger.start_info(
+            endpoint=endpoint, transport="image-api", final_path=run.output_path,
+            invocation=run.invocation, inputs=run.inputs, request_payload=payload,
+            timeout_seconds=run.timeout_seconds, client="urllib",
+        ))
+        headers = {
+            "Authorization": "Bearer " + run.token,
+            "Content-Type": "application/json",
+            "User-Agent": "codex-imagegen-free-reference",
+        }
+        if run.account_id:
+            headers["ChatGPT-Account-ID"] = run.account_id
+        req = request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        streaming_requested = bool(payload.get("stream"))
+        del payload
+        try:
+            response = LowMemoryResponsesTransport.open_request(req, run.timeout_seconds)
+            req.data = None
+            with response:
+                content_type = response.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+                if content_type == "text/event-stream":
+                    last_item = None
+                    count = 0
+                    for item in self.json_stream_events(response):
+                        last_item = item
+                        with run.log_path.open("a", encoding="utf-8") as log_handle:
+                            self.logger.write_image_api_log_event(log_handle, "image_api.response_event", item)
+                        if isinstance(item, dict) and (
+                            "partial_image_b64" in item or "partial" in str(item.get("type", ""))
+                        ):
+                            partial = item.get("partial_image_b64") or item.get("b64_json")
+                            if config.save_partials and Redaction.looks_like_image_base64(partial):
+                                count += 1
+                                LowMemoryOutput.write_partial_image(
+                                    {**item, "partial_image_b64": partial}, run.output_path, count,
+                                    logger=self.logger, verbose=config.verbose, config=config,
+                                )
+                            continue
+                        image_b64 = Redaction.scan_final_image_base64(item)
+                        if image_b64:
+                            LowMemoryOutput.write_image(image_b64, run.output_path)
+                            return
+                    self.logger.die(Redaction.format_stream_failure(
+                        "No generated image was found in the streamed Codex Image API response.",
+                        log_path=run.log_path, last_item=last_item, show_response_details=config.show_response_details,
+                    ))
+                data = json.load(response)
+                self.logger.write_image_api_response_log(run.log_path, data, status="received")
+                images = data.get("data") if isinstance(data, dict) else None
+                image_b64 = images[0].get("b64_json") if images and isinstance(images[0], dict) else None
+                if not Redaction.looks_like_image_base64(image_b64):
+                    self.logger.die(Redaction.format_stream_failure(
+                        "No image data was returned by the Codex Image API.", log_path=run.log_path,
+                        last_item=data, show_response_details=config.show_response_details,
+                    ))
+                LowMemoryOutput.write_image(image_b64, run.output_path)
+                if streaming_requested:
+                    self.logger.info("The Image API returned a final JSON image instead of streamed partial previews.")
+        except Exception as exc:
+            details = {"error": str(exc)}
+            if isinstance(exc, error.HTTPError):
+                details["status"] = exc.code
+                details["body"] = exc.read(4000).decode("utf-8", "replace")
+                exc.close()
+            self.logger.write_image_api_failure_log(
+                run.log_path, status_code=details.get("status"),
+                response_text=details.get("body"), error_message=str(exc),
+            )
+            self.logger.die(Redaction.format_stream_failure(
+                f"Codex Image API request failed: {exc}" if config.show_response_details else "Codex Image API request failed.",
+                log_path=run.log_path, last_item=details, show_response_details=config.show_response_details,
+            ))
+
     def request_edit(
         self,
         payload: dict[str, Any],
@@ -1952,7 +2033,7 @@ class Cli:
             "--low-memory",
             action="store_true",
             help=(
-                "Use standard-library streaming and chunked image saving for Responses transports. "
+                "Use standard-library HTTP and chunked image saving for Responses and Image API transports. "
                 "Opt-in; the default responses path uses the OpenAI SDK."
             ),
         )
@@ -2113,8 +2194,11 @@ class Cli:
         )
 
         final_written = False
-        if config.low_memory:
+        if config.low_memory and config.uses_responses_transport:
             LowMemoryResponsesTransport(self.logger).run(config, prompt, run)
+            final_written = True
+        elif config.low_memory:
+            ImageApiTransport(self.logger).run_low_memory(config, prompt, run)
             final_written = True
         elif config.uses_responses_transport:
             payload = Payloads.build_responses_payload(config, prompt, self.logger)

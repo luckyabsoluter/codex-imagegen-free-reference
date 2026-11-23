@@ -100,7 +100,7 @@ Without this option, `--transport responses` uses the OpenAI SDK. With it, the C
 
 Low-memory image saves use a temporary file beside the destination and replace the destination only after decoding and writing succeed. Failed saves preserve any existing destination and remove the temporary file.
 
-This option supports `responses` and the deprecated `responses-raw` transport; `image-api` rejects it. The low-memory implementation handles SSE parsing and retries directly. It retries transient connection failures and retryable HTTP errors up to twice before streaming begins; interrupted streams are not retried. Dry-run previews report the selected mode with `low_memory`.
+This option supports `responses`, the deprecated `responses-raw` transport, and Image API generation and edits. Image API JSON responses are parsed in full before chunked decoding, so memory still scales with response size. The low-memory implementation handles SSE parsing and retries directly. It retries transient connection failures and retryable HTTP errors up to twice before streaming begins; interrupted streams are not retried. Dry-run previews report the selected mode with `low_memory`.
 
 When local partial JPEG output is enabled, low-memory mode decodes the source into a temporary file beside the output before converting it. Pillow still needs decoded pixel buffers for JPEG encoding and background compositing, so memory also scales with preview dimensions. No decoded preview buffers are retained between events.
 

@@ -64,6 +64,54 @@ class ImageApiResponseFormatTests(unittest.TestCase):
     
     def json_image(self) -> bytes:
         return json.dumps({"created": 1, "data": [{"b64_json": self.encoded}]}).encode()
+
+    def test_low_memory_json_and_sse(self) -> None:
+        from io import BytesIO
+        partial = base64.b64encode(b"partial-image" * 1000).decode()
+        events = [
+            {"type": "image_generation.partial_image", "partial_image_index": 0, "b64_json": partial},
+            {"type": "image_generation.completed", "b64_json": self.encoded},
+        ]
+        for body, content_type in (
+            (self.json_image(), "application/json"),
+            ("".join("data: " + json.dumps(event) + "\n\n" for event in events).encode(), "text/event-stream"),
+        ):
+            with self.subTest(content_type=content_type):
+                response = BytesIO(body)
+                response.headers = {"content-type": content_type}
+                argv = ["--transport", "image-api", "--prompt", "test", "--partial-images", "3", "--low-memory"]
+                cli = image_gen.Cli()
+                config = cli.parse_config(argv)
+                with (
+                    mock.patch.object(image_gen.Paths, "read_codex_auth", return_value=("offline-test-token", None)),
+                    mock.patch.object(image_gen.request, "urlopen", return_value=response),
+                    mock.patch.object(image_gen.CodexClient, "create_openai", side_effect=AssertionError("SDK loaded")),
+                    redirect_stdout(self.stdout),
+                ):
+                    self.assertEqual(cli.execute(config, "test", self.final, argv), 0)
+                self.assertEqual(self.final.read_bytes(), self.image)
+                self.assertTrue(response.closed)
+                if content_type == "text/event-stream":
+                    self.assertEqual(image_gen.Output.partial_output_path(self.final, 0).read_bytes(), base64.b64decode(partial))
+
+    def test_low_memory_edit_uses_direct_http(self) -> None:
+        from io import BytesIO
+        reference = self.root / "reference.png"
+        reference.write_bytes(b"reference")
+        response = BytesIO(self.json_image())
+        response.headers = {"content-type": "application/json"}
+        argv = ["--transport", "image-api", "--prompt", "test", "--reference", str(reference), "--low-memory"]
+        cli = image_gen.Cli()
+        config = cli.parse_config(argv)
+        with (
+            mock.patch.object(image_gen.Paths, "read_codex_auth", return_value=("offline-test-token", None)),
+            mock.patch.object(image_gen.request, "urlopen", return_value=response) as urlopen,
+            mock.patch.object(image_gen.CodexClient, "create_openai", side_effect=AssertionError("SDK loaded")),
+            redirect_stdout(self.stdout),
+        ):
+            self.assertEqual(cli.execute(config, "test", self.final, argv), 0)
+        self.assertTrue(urlopen.call_args.args[0].full_url.endswith("/images/edits"))
+        self.assertEqual(self.final.read_bytes(), self.image)
     
     def log(self) -> str:
         return image_gen.Paths.log_path(self.final).read_text(encoding="utf-8")

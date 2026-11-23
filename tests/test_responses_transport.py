@@ -101,18 +101,6 @@ class ResponsesModeTests(unittest.TestCase):
                 payload = image_gen.Payloads.build_responses_payload(config, "test", cli.logger)
                 self.assertNotIn("low_memory", payload)
     
-    def test_image_api_rejects_low_memory_before_auth_or_output_creation(self) -> None:
-        with (
-            mock.patch.object(image_gen.Paths, "read_codex_auth") as read_auth,
-            mock.patch.object(image_gen.Paths, "output_path") as output_path,
-            redirect_stderr(StringIO()),
-            self.assertRaises(SystemExit),
-        ):
-            image_gen.Cli().main(["--prompt", "test", "--transport", "image-api", "--low-memory"])
-        read_auth.assert_not_called()
-        output_path.assert_not_called()
-
-
 class LowMemoryResponsesEventTests(unittest.TestCase):
     def test_multiline_events_comments_unicode_and_done(self) -> None:
         response = BytesIO(
