@@ -580,7 +580,7 @@ async def _run_generate_batch(args: argparse.Namespace) -> int:
         "quality": args.quality,
         "background": args.background,
         "output_format": args.output_format,
-        "output_compression": args.output_compression,
+        "output_compression": args.request_output_compression,
         "moderation": args.moderation,
     }
 
@@ -719,7 +719,7 @@ def _generate(args: argparse.Namespace) -> None:
         "quality": args.quality,
         "background": args.background,
         "output_format": args.output_format,
-        "output_compression": args.output_compression,
+        "output_compression": args.request_output_compression,
         "moderation": args.moderation,
     }
     payload = {k: v for k, v in payload.items() if v is not None}
@@ -786,7 +786,7 @@ def _edit(args: argparse.Namespace) -> None:
         "quality": args.quality,
         "background": args.background,
         "output_format": args.output_format,
-        "output_compression": args.output_compression,
+        "output_compression": args.request_output_compression,
         "input_fidelity": args.input_fidelity,
         "moderation": args.moderation,
     }
@@ -906,7 +906,7 @@ def _add_shared_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--quality", default=DEFAULT_QUALITY)
     parser.add_argument("--background")
     parser.add_argument("--output-format")
-    parser.add_argument("--output-compression", type=int)
+    parser.add_argument("--request-output-compression", type=int)
     parser.add_argument("--moderation")
     parser.add_argument("--out", default=DEFAULT_OUTPUT_PATH)
     parser.add_argument("--out-dir")
@@ -969,8 +969,8 @@ def main() -> int:
         _die("--concurrency must be between 1 and 25")
     if getattr(args, "max_attempts", 3) < 1 or getattr(args, "max_attempts", 3) > 10:
         _die("--max-attempts must be between 1 and 10")
-    if args.output_compression is not None and not (0 <= args.output_compression <= 100):
-        _die("--output-compression must be between 0 and 100")
+    if args.request_output_compression is not None and not (0 <= args.request_output_compression <= 100):
+        _die("--request-output-compression must be between 0 and 100")
     if args.command == "generate-batch" and not args.out_dir:
         _die("generate-batch requires --out-dir")
     if getattr(args, "downscale_max_dim", None) is not None and args.downscale_max_dim < 1:

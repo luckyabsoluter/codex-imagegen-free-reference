@@ -45,7 +45,7 @@ This rule neither permits nor prohibits reading, inspecting, enumerating, copyin
 
 - Use `scripts/codex_image_gen.py` by default when Codex auth is available, especially for local reference images and project-bound output paths.
 - Codex API direct mode defaults to `https://chatgpt.com/backend-api/codex/responses` with the hosted Responses `image_generation` tool.
-- Codex API direct mode exposes image controls through `scripts/codex_image_gen.py`: `--model`, `--reasoning-effort`, `--image-model`, `--size`, `--quality`, `--background`, `--output-format`, `--output-compression`, `--moderation`, `--action`, `--partial-images`, `--timeout`, `--timezone`, `--input-fidelity`, `--mask`, `--low-memory`, and `--hide-response-details`. Use `--transport image-api` only when the Codex Image API generation/edit route is specifically needed.
+- Codex API direct mode exposes image controls through `scripts/codex_image_gen.py`: `--model`, `--reasoning-effort`, `--image-model`, `--size`, `--quality`, `--background`, `--output-format`, `--request-output-compression`, `--moderation`, `--action`, `--partial-images`, `--timeout`, `--timezone`, `--input-fidelity`, `--mask`, `--low-memory`, and `--hide-response-details`. Use `--transport image-api` only when the Codex Image API generation/edit route is specifically needed.
 - For Responses, treat `--model` as an explicit override. When it is omitted, the CLI selects the visible model with the highest cache priority from the selected Codex home's `models_cache.json` and still sends that resolved model because the ChatGPT-account Codex endpoint rejects model-less requests. If the cache is missing or unusable, pass `--model` explicitly or run Codex to refresh its model catalog. The Image API transport omits the model field when both `--image-model` and `--model` are omitted, using the server-selected default.
 - Use the built-in `image_gen` tool only when the harness exposes it and the task is simpler to perform in the conversation context than through the scriptable Codex API direct path.
 - Use the OpenAI Image API fallback `scripts/image_gen.py` only when the user explicitly asks for the public OpenAI API/model path or confirms a true/native transparency fallback. This path requires `OPENAI_API_KEY`.
@@ -332,7 +332,7 @@ The Codex direct CLI passes advanced options to the hosted Responses `image_gene
 
 - Use `--quality low` for drafts and quick iterations; use `--quality high` or `--quality auto` for final assets, dense text, diagrams, identity-sensitive edits, and high-resolution outputs.
 - Use `--size auto` or explicit sizes such as `1024x1024`, `1536x1024`, `1024x1536`, `2048x1152`, or `3840x2160` when the selected image model supports them.
-- Use `--output-format png|webp|jpeg`; use `--output-compression 0..100` only with `webp` or `jpeg`.
+- Use `--output-format png|webp|jpeg`; use `--request-output-compression 0..100` only with `webp` or `jpeg`.
 - Use `--reference` repeatedly for local inputs. For an edit target plus mask, pass the edit target as the first `--reference` and the mask through `--mask`.
 - Use `--partial-images 1..3` only when streamed previews are useful; never treat a partial image preview as the completed image, even if it looks usable. Final project output still comes from the completed image. If the last partial is byte-identical to the completed image, the CLI renames that partial to the final output path.
 - Use `--timeout <seconds>` to override the default 600-second network request timeout across Responses and Image API transports.

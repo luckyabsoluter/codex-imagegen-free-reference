@@ -118,7 +118,7 @@ class RequestConfig:
             size=args.size,
             quality=args.quality,
             background=args.background,
-            output_compression=args.output_compression,
+            output_compression=args.request_output_compression,
             moderation=args.moderation,
             action=args.action,
             partial_images=args.partial_images,
@@ -832,9 +832,9 @@ class Validation:
 
         if config.output_compression is not None:
             if config.output_compression < 0 or config.output_compression > 100:
-                logger.die("--output-compression must be between 0 and 100.")
+                logger.die("--request-output-compression must be between 0 and 100.")
             if config.output_format not in {"jpeg", "webp"}:
-                logger.die("--output-compression requires --output-format jpeg or --output-format webp.")
+                logger.die("--request-output-compression requires --output-format jpeg or --output-format webp.")
 
         if config.partial_images is not None and (config.partial_images < 0 or config.partial_images > 3):
             logger.die("--partial-images must be between 0 and 3.")
@@ -2058,7 +2058,7 @@ class Cli:
         parser.add_argument("--size", help="Optional image size, such as auto, 1024x1024, or 2048x1152.")
         parser.add_argument("--quality", help="Optional rendering quality: low, medium, high, or auto.")
         parser.add_argument("--background", help="Optional background behavior: transparent, opaque, or auto.")
-        parser.add_argument("--output-compression", type=int, help="Compression level 0-100 for JPEG and WebP outputs.")
+        parser.add_argument("--request-output-compression", type=int, help="Request output compression level 0-100 for JPEG and WebP outputs.")
         parser.add_argument("--moderation", help="Optional image moderation level: auto or low.")
         parser.add_argument("--action", help="Optional image tool action: generate, edit, or auto.")
         parser.add_argument("--partial-images", type=int, help="Number of streamed partial images to request, 0-3.")
@@ -2068,7 +2068,7 @@ class Cli:
         )
         parser.add_argument(
             "--partial-output-compression", type=int,
-            help="Partial JPEG quality 0-100 (higher means better quality/larger files; default: 90), independent of API compression.",
+            help="Partial JPEG quality 0-100 (higher means better quality/larger files; default: 90), independent of request output compression.",
         )
         parser.add_argument(
             "--partial-background",

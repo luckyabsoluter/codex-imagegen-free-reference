@@ -54,7 +54,7 @@ Use `--partial-output-format jpg` with `--partial-images 1..3` to encode preview
 .venv/bin/python scripts/codex_image_gen.py --prompt "A mountain landscape" --partial-images 3 --partial-output-format jpg --partial-output-compression 85 --partial-background checkerboard
 ```
 
-- `--partial-output-compression 0..100` controls JPEG quality independently of the API's `--output-compression`. The default is `90`; higher values produce better quality and generally larger files.
+- `--partial-output-compression 0..100` controls JPEG quality independently of request output compression (`--request-output-compression`). The default is `90`; higher values produce better quality and generally larger files.
 - `--partial-background white` is the default. Use a color name such as `navy`, a quoted HEX value such as `"#e8eef5"`, or `checkerboard` for white and gray squares. The background fills transparent areas; opaque pixels keep their original colors.
-- The API's `--output-format`, `--output-compression`, and `--background` still control image generation. Partial JPEG options apply only to local previews, including in `--low-memory` mode. Image API edits do not support partial streaming.
+- The `--output-format`, `--request-output-compression`, and `--background` options are sent in the image generation request. Partial JPEG options apply only to local previews, including in `--low-memory` mode. Image API edits do not support partial streaming.
 - Previews are saved beside the original as `<final-stem>-partial-<index>.jpg`. The completed image retains the API's original bytes, and `--copy-to` copies only that completed image.

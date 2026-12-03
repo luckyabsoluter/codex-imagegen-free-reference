@@ -223,7 +223,7 @@ The Codex direct CLI exposes Image API controls without using `OPENAI_API_KEY`.
 - `--quality low|medium|high|auto`
 - `--size auto|WIDTHxHEIGHT`
 - `--output-format png|webp|jpeg`
-- `--output-compression 0..100`, only with `webp` or `jpeg`
+- `--request-output-compression 0..100` sets request output compression, only with `webp` or `jpeg`
 - `--background transparent|opaque|auto`
 - `--moderation auto|low`
 - `--action generate|edit|auto`
@@ -249,7 +249,7 @@ Validation notes:
 - `--input-fidelity` is rejected for `gpt-image-1-mini` and `gpt-image-2*`. For `gpt-image-2`, omit the flag because the model already processes every image input at high fidelity and the API does not allow changing it.
 - `--partial-images` writes preview files next to the Codex-home original as `<final-stem>-partial-<index>.<ext>` when the selected transport streams previews. Partial image previews are not completed images and must not be used as final artifacts. Without local JPEG conversion, if the last partial image is byte-identical to the completed image, the CLI renames that partial file to the final output path instead of writing a duplicate; `--copy-to` copies only the completed final image.
 - The Image API may return a final JSON image even when streaming previews were requested. The CLI selects JSON or SSE decoding from the response Content-Type, saves the completed image normally, and reports when JSON was returned instead of partial previews.
-- `--partial-output-format jpg` (or `jpeg`) saves local previews as `<final-stem>-partial-<index>.jpg` and retains them when the completed image arrives. The final output keeps the exact bytes received from the API. Local JPEG settings are never sent to the API and do not change `--output-format`, `--output-compression`, or `--background`. They apply to Responses (SDK, raw, and low-memory) and streaming Image API generation; Image API edits do not support partial streaming.
+- `--partial-output-format jpg` (or `jpeg`) saves local previews as `<final-stem>-partial-<index>.jpg` and retains them when the completed image arrives. The final output keeps the exact bytes received from the API. Local JPEG settings are never sent to the API and do not change `--output-format`, `--request-output-compression`, or `--background`. They apply to Responses (SDK, raw, and low-memory) and streaming Image API generation; Image API edits do not support partial streaming.
 - `--partial-output-compression` and `--partial-background` require `--partial-output-format jpg|jpeg`. JPEG conversion requires Pillow in the active Python environment (`python -m pip install Pillow`). Invalid settings or missing Pillow fail before output creation and authentication. Omitting the conversion option keeps the original partial-saving behavior without requiring Pillow.
 - Partial JPEG backgrounds fill only transparent or semi-transparent areas. `checkerboard` selects 16-pixel white and light-gray (`#cccccc`) squares; named and HEX colors must be opaque. Dry-run output reports these local settings under `partial_output` separately from API request fields.
 - `--timeout` applies to the raw Responses fallback, SDK Responses calls, low-memory Responses calls, Image API generation, and Image API edit requests.
@@ -292,7 +292,7 @@ python scripts/codex_image_gen.py \
   --quality high \
   --size 2048x1152 \
   --output-format webp \
-  --output-compression 82 \
+  --request-output-compression 82 \
   --copy-to output/imagegen/mug-hero.webp
 ```
 
