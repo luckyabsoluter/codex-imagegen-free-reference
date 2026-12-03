@@ -142,6 +142,28 @@ class PartialJpegTests(unittest.TestCase):
                     self.assertFalse(any(key.startswith("partial_") and key != "partial_images" for key in payload))
                 preview = self.cli.dry_run_preview(self.config, "test", self.final)
                 self.assertEqual(preview["partial_output"], {"format": "jpg", "compression": 15, "background": "checkerboard"})
+
+    def test_local_final_compression_requests_png_and_encodes_jpeg(self) -> None:
+        self.config.output_format = "jpeg"
+        self.config.local_output_compression = 35
+        image_gen.Validation.validate(self.config, self.cli.logger)
+        self.assertEqual(image_gen.Payloads.build_image_tool(self.config, self.cli.logger)["output_format"], "png")
+        self.assertEqual(image_gen.Payloads.build_image_api_options(self.config, "test")["output_format"], "png")
+        final = self.root / "final.jpeg"
+        with mock.patch.object(image_gen.Paths, "read_codex_auth", return_value=("token", "account")), \
+             mock.patch.object(image_gen.ResponsesTransport, "stream_sdk", return_value=(self.original, False)), \
+             redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.cli.execute(self.config, "test", final, [])
+        with Image.open(final) as result:
+            self.assertEqual(result.format, "JPEG")
+            self.assertEqual(result.size, self.source.size)
+
+    def test_local_and_request_compression_are_mutually_exclusive(self) -> None:
+        self.config.output_format = "webp"
+        self.config.output_compression = 50
+        self.config.local_output_compression = 50
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            image_gen.Validation.validate(self.config, self.cli.logger)
     
     def test_invalid_options_fail_before_auth_and_output_creation(self) -> None:
         invalid = [

@@ -100,6 +100,7 @@ class RequestConfig:
     partial_output_format: str | None = None
     partial_output_compression: int | None = None
     partial_background: str | None = None
+    local_output_compression: int | None = None
 
     @classmethod
     def from_namespace(cls, args: argparse.Namespace) -> "RequestConfig":
@@ -135,6 +136,7 @@ class RequestConfig:
             partial_output_format=args.partial_output_format,
             partial_output_compression=args.partial_output_compression,
             partial_background=args.partial_background,
+            local_output_compression=args.local_output_compression,
         )
 
     @property
@@ -835,6 +837,17 @@ class Validation:
                 logger.die("--request-output-compression must be between 0 and 100.")
             if config.output_format not in {"jpeg", "webp"}:
                 logger.die("--request-output-compression requires --output-format jpeg or --output-format webp.")
+        if config.local_output_compression is not None:
+            if config.output_compression is not None:
+                logger.die("--local-output-compression and --request-output-compression are mutually exclusive.")
+            if not 0 <= config.local_output_compression <= 100:
+                logger.die("--local-output-compression must be between 0 and 100.")
+            if config.output_format not in {"jpeg", "webp"}:
+                logger.die("--local-output-compression requires --output-format jpeg or --output-format webp.")
+            try:
+                from PIL import Image
+            except ImportError:
+                logger.die("Local output compression requires Pillow. Install it with: python -m pip install Pillow")
 
         if config.partial_images is not None and (config.partial_images < 0 or config.partial_images > 3):
             logger.die("--partial-images must be between 0 and 3.")
@@ -869,7 +882,7 @@ class Validation:
 class Payloads:
     @staticmethod
     def build_image_tool(config: RequestConfig, logger: Logging) -> dict[str, Any]:
-        tool: dict[str, Any] = {"type": "image_generation", "output_format": config.output_format}
+        tool: dict[str, Any] = {"type": "image_generation", "output_format": "png" if config.local_output_compression is not None else config.output_format}
         optional_fields = {
             "action": config.action,
             "background": config.background,
@@ -914,7 +927,7 @@ class Payloads:
     def build_image_api_options(config: RequestConfig, prompt: str) -> dict[str, Any]:
         options: dict[str, Any] = {
             "prompt": prompt,
-            "output_format": config.output_format,
+            "output_format": "png" if config.local_output_compression is not None else config.output_format,
             "response_format": "b64_json",
         }
         optional_fields = {
@@ -1053,6 +1066,8 @@ class Output:
         partial_path = Output.partial_output_path(
             final_path, Output.partial_index(item, fallback_index), config.partial_output_format,
         )
+        if config.local_output_compression is not None and not config.partial_output_format:
+            partial_path = partial_path.with_suffix(".png")
         comparable_partial = None
         if config.partial_output_format:
             with BytesIO(image_bytes) as source:
@@ -1160,6 +1175,8 @@ class LowMemoryOutput:
         partial_path = Output.partial_output_path(
             final_path, Output.partial_index(item, fallback_index), config.partial_output_format,
         )
+        if config.local_output_compression is not None and not config.partial_output_format:
+            partial_path = partial_path.with_suffix(".png")
         comparable_partial = None
         if config.partial_output_format:
             with tempfile.TemporaryFile(mode="w+b", dir=partial_path.parent) as source:
@@ -2058,7 +2075,8 @@ class Cli:
         parser.add_argument("--size", help="Optional image size, such as auto, 1024x1024, or 2048x1152.")
         parser.add_argument("--quality", help="Optional rendering quality: low, medium, high, or auto.")
         parser.add_argument("--background", help="Optional background behavior: transparent, opaque, or auto.")
-        parser.add_argument("--request-output-compression", type=int, help="Request output compression level 0-100 for JPEG and WebP outputs.")
+        parser.add_argument("--request-output-compression", type=int, help="Request output compression level 0-100 for JPEG and WebP outputs; the API may not apply it.")
+        parser.add_argument("--local-output-compression", type=int, help="Encode the PNG response locally as JPEG or WebP at quality 0-100; mutually exclusive with request compression.")
         parser.add_argument("--moderation", help="Optional image moderation level: auto or low.")
         parser.add_argument("--action", help="Optional image tool action: generate, edit, or auto.")
         parser.add_argument("--partial-images", type=int, help="Number of streamed partial images to request, 0-3.")
@@ -2140,6 +2158,8 @@ class Cli:
 
     def dry_run_preview(self, config: RequestConfig, prompt: str, out_path: Path) -> dict[str, Any]:
         local_output = {}
+        if config.local_output_compression is not None:
+            local_output["local_output"] = {"format": config.output_format, "compression": config.local_output_compression}
         if config.partial_output_format:
             local_output["partial_output"] = {
                 "format": "jpg",
@@ -2212,6 +2232,24 @@ class Cli:
         
         if not final_written:
             out_path.write_bytes(image_bytes)
+        if config.local_output_compression is not None:
+            from PIL import Image
+
+            with Image.open(out_path) as image:
+                if image.format != "PNG":
+                    self.logger.die("Local output compression requires a PNG response.")
+                with tempfile.NamedTemporaryFile(mode="wb", dir=out_path.parent, prefix=f".{out_path.name}.", suffix=".tmp", delete=False) as handle:
+                    temporary_path = Path(handle.name)
+                    try:
+                        if config.output_format == "jpeg" and image.mode not in {"RGB", "L"}:
+                            with image.convert("RGB") as converted:
+                                converted.save(handle, format="JPEG", quality=config.local_output_compression)
+                        else:
+                            image.save(handle, format=config.output_format.upper(), quality=config.local_output_compression)
+                    except BaseException:
+                        temporary_path.unlink(missing_ok=True)
+                        raise
+            temporary_path.replace(out_path)
         self.logger.info(f"Wrote {out_path}")
         if config.copy_to:
             copied = Output.copy_result(out_path, config.copy_to, force=config.force, logger=self.logger)
