@@ -2242,8 +2242,10 @@ class Cli:
                     temporary_path = Path(handle.name)
                     try:
                         if config.output_format == "jpeg" and image.mode not in {"RGB", "L"}:
-                            with image.convert("RGB") as converted:
-                                converted.save(handle, format="JPEG", quality=config.local_output_compression)
+                            with image.convert("RGBA") as rgba, Image.new("RGB", image.size, "white") as canvas:
+                                with rgba.getchannel("A") as alpha:
+                                    canvas.paste(rgba, (0, 0), alpha)
+                                canvas.save(handle, format="JPEG", quality=config.local_output_compression)
                         else:
                             image.save(handle, format=config.output_format.upper(), quality=config.local_output_compression)
                     except BaseException:

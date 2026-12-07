@@ -157,6 +157,9 @@ class PartialJpegTests(unittest.TestCase):
         with Image.open(final) as result:
             self.assertEqual(result.format, "JPEG")
             self.assertEqual(result.size, self.source.size)
+            self.assert_color(result.getpixel((8, 8)), (255, 255, 255))
+            self.assert_color(result.getpixel((80, 8)), (255, 0, 0))
+            self.assert_color(result.getpixel((112, 8)), (255, 127, 127))
 
     def test_local_and_request_compression_are_mutually_exclusive(self) -> None:
         self.config.output_format = "webp"

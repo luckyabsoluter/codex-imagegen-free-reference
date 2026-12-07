@@ -224,7 +224,7 @@ The Codex direct CLI exposes Image API controls without using `OPENAI_API_KEY`.
 - `--size auto|WIDTHxHEIGHT`
 - `--output-format png|webp|jpeg`
 - `--request-output-compression 0..100` requests output compression, only with `webp` or `jpeg`; the API may not apply it.
-- `--local-output-compression 0..100` requests PNG and locally encodes JPEG or WebP using Pillow; it cannot be combined with `--request-output-compression`.
+- `--local-output-compression 0..100` requests PNG and locally encodes JPEG or WebP using Pillow; it cannot be combined with `--request-output-compression`. JPEG composites transparency over white; WebP preserves transparency.
 - `--background transparent|opaque|auto`
 - `--moderation auto|low`
 - `--action generate|edit|auto`

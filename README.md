@@ -56,6 +56,7 @@ Use `--partial-output-format jpg` with `--partial-images 1..3` to encode preview
 
 - `--partial-output-compression 0..100` controls JPEG quality independently of request output compression (`--request-output-compression`). The default is `90`; higher values produce better quality and generally larger files.
 - `--request-output-compression` may not be applied by the API. For locally controlled final JPEG or WebP quality, use `--local-output-compression 0..100` with `--output-format jpeg|webp`. The CLI requests PNG and encodes the response locally with Pillow. The two compression options are mutually exclusive.
+- Local JPEG encoding composites transparent pixels over white; local WebP encoding preserves transparency.
 - `--partial-background white` is the default. Use a color name such as `navy`, a quoted HEX value such as `"#e8eef5"`, or `checkerboard` for white and gray squares. The background fills transparent areas; opaque pixels keep their original colors.
 - The `--output-format`, `--request-output-compression`, and `--background` options are sent in the image generation request. Partial JPEG options apply only to local previews, including in `--low-memory` mode. Image API edits do not support partial streaming.
 - Previews are saved beside the original as `<final-stem>-partial-<index>.jpg`. The completed image retains the API's original bytes, and `--copy-to` copies only that completed image.
